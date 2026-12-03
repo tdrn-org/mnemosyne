@@ -93,7 +93,7 @@ func (s *Store) TouchDocument(ctx context.Context, document *domain.Document, no
 	if err != nil {
 		return fmt.Errorf("failed to touch document '%s' (cause: %w)", document.Path, err)
 	}
-	document.LastSync = now
+	document.LastSync = lastSync
 	return nil
 }
 

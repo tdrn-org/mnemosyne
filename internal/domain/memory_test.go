@@ -25,7 +25,7 @@ import (
 )
 
 func TestMemoryTouchNever(t *testing.T) {
-	now := time.Now()
+	now := domain.Timestamp(time.Now())
 	m := &domain.Memory{
 		ExpiresAt:  domain.Timestamp(time.Time{}),
 		LastAccess: domain.Timestamp(now.Add(-time.Hour)),
