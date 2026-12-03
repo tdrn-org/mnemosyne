@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/google/uuid v1.6.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/ollama/ollama v0.40.19
 	github.com/prometheus/client_golang v1.25.0
 	github.com/qdrant/go-client v1.20.3
@@ -15,14 +15,14 @@ require (
 	github.com/tdrn-org/go-config-toml v0.1.2
 	github.com/tdrn-org/go-diff v0.1.7
 	github.com/tdrn-org/go-httpserver v0.1.7
-	github.com/tdrn-org/go-jobticker v0.0.8
+	github.com/tdrn-org/go-jobticker v0.0.9
 	github.com/tdrn-org/go-log v0.6.4
 	github.com/yuin/goldmark v1.8.7
 	google.golang.org/protobuf v1.36.12
 )
 
 require (
-	github.com/adhocore/gronx v1.20.11 // indirect
+	github.com/adhocore/gronx v1.20.14 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
@@ -57,7 +57,7 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261123191846-1e707ab9fbc2 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
