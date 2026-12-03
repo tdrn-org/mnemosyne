@@ -48,7 +48,7 @@ func TestDocuments(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, document, d2)
 
-	err = vectorDB.TouchDocument(t.Context(), document)
+	err = vectorDB.TouchDocument(t.Context(), document, time.Now())
 	require.NoError(t, err)
 
 	count, err := vectorDB.CountDocuments(t.Context(), nil)

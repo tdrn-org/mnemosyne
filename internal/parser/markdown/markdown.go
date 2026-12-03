@@ -18,7 +18,6 @@ package markdown
 
 import (
 	"bytes"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -36,7 +35,6 @@ type Parser struct {
 	md        goldmark.Markdown
 	store     string
 	tokenizer Tokenizer
-	Debug     bool
 }
 
 func NewParser(store string, tokenizer Tokenizer) *Parser {
@@ -52,8 +50,9 @@ func (p *Parser) Store() string {
 	return p.store
 }
 
-func (p *Parser) Parse(path string, source []byte, tokenLimit int) ([]domain.Chunk, error) {
+func (p *Parser) Parse(now time.Time, path string, source []byte, tokenLimit int) ([]domain.Chunk, error) {
 	decoder := &chunkDecoder{
+		now:           now,
 		parser:        p,
 		parserContext: parser.NewContext(),
 		path:          path,
@@ -65,6 +64,7 @@ func (p *Parser) Parse(path string, source []byte, tokenLimit int) ([]domain.Chu
 }
 
 type chunkDecoder struct {
+	now            time.Time
 	parser         *Parser
 	parserContext  parser.Context
 	path           string
@@ -76,7 +76,7 @@ type chunkDecoder struct {
 type decodedSection struct {
 	Title       string
 	HeadingPath headingPath
-	Blocks      []decodedBlock
+	Blocks      []*decodedBlock
 	Children    []*decodedSection
 	TokenCount  int
 }
@@ -86,10 +86,21 @@ type decodedBlock struct {
 	TokenCount int
 }
 
+func (d *chunkDecoder) Chunk(tokenLimit int) []domain.Chunk {
+	aggregator := &chunkAggregator{
+		now:        d.now,
+		decoder:    d,
+		tokenLimit: tokenLimit,
+		chunks:     make([]domain.Chunk, 0),
+	}
+	chunks := aggregator.Chunk(d.rootSection)
+	return chunks
+}
+
 func (d *chunkDecoder) Decode() {
 	d.rootSection = &decodedSection{
 		HeadingPath: make(headingPath, 0),
-		Blocks:      make([]decodedBlock, 0),
+		Blocks:      make([]*decodedBlock, 0),
 		Children:    make([]*decodedSection, 0),
 	}
 	d.currentSection = d.rootSection
@@ -99,13 +110,6 @@ func (d *chunkDecoder) Decode() {
 }
 
 func (d *chunkDecoder) walk(node ast.Node, entering bool) (ast.WalkStatus, error) {
-	if d.parser.Debug {
-		if entering {
-			fmt.Printf(">%T\n", node)
-		} else {
-			fmt.Printf("<%T\n", node)
-		}
-	}
 	if !entering {
 		return ast.WalkContinue, nil
 	}
@@ -130,7 +134,7 @@ func (d *chunkDecoder) walkHeading(heading *ast.Heading) (ast.WalkStatus, error)
 func (d *chunkDecoder) walkBaseBlock(baseBlock *ast.BaseBlock) (ast.WalkStatus, error) {
 	content := strings.TrimSpace(string(baseBlock.Lines().Value(d.source)))
 	tokenCount := d.parser.tokenizer.Count(content)
-	d.currentSection.Blocks = append(d.currentSection.Blocks, decodedBlock{
+	d.currentSection.Blocks = append(d.currentSection.Blocks, &decodedBlock{
 		Content:    content,
 		TokenCount: tokenCount,
 	})
@@ -158,7 +162,7 @@ func (d *chunkDecoder) newSection(heading *ast.Heading) {
 	d.currentSection = &decodedSection{
 		Title:       title,
 		HeadingPath: headingPath,
-		Blocks:      make([]decodedBlock, 0),
+		Blocks:      make([]*decodedBlock, 0),
 		Children:    make([]*decodedSection, 0),
 	}
 	d.rootSection.addChild(d.currentSection, 0)
@@ -177,7 +181,7 @@ func (s *decodedSection) addChild(child *decodedSection, level int) {
 	}
 	next := &decodedSection{
 		HeadingPath: child.HeadingPath[:level],
-		Blocks:      make([]decodedBlock, 0),
+		Blocks:      make([]*decodedBlock, 0),
 		Children:    make([]*decodedSection, 0),
 	}
 	s.Children = append(s.Children, next)
@@ -199,17 +203,8 @@ func (s *decodedSection) computeTokenCount() int {
 	return total
 }
 
-func (d *chunkDecoder) Chunk(tokenLimit int) []domain.Chunk {
-	aggregator := &chunkAggregator{
-		decoder:    d,
-		tokenLimit: tokenLimit,
-		chunks:     make([]domain.Chunk, 0),
-	}
-	chunks := aggregator.Chunk(d.rootSection)
-	return chunks
-}
-
 type chunkAggregator struct {
+	now        time.Time
 	decoder    *chunkDecoder
 	tokenLimit int
 	chunks     []domain.Chunk
@@ -246,7 +241,7 @@ func (a *chunkAggregator) addSectionFull(section *decodedSection) {
 		Path:          a.decoder.path,
 		ChunkIndex:    int64(len(a.chunks)),
 		ChunkHash:     chunkHash,
-		LastSync:      domain.Timestamp(time.Now()),
+		LastSync:      domain.Timestamp(a.now),
 		DocumentTitle: section.Title,
 		HeadingPath:   section.HeadingPath,
 		Tags:          make([]string, 0),
@@ -294,7 +289,7 @@ func (a *chunkAggregator) addSectionShallow(section *decodedSection) {
 		Path:          a.decoder.path,
 		ChunkIndex:    int64(len(a.chunks)),
 		ChunkHash:     chunkHash,
-		LastSync:      domain.Timestamp(time.Now()),
+		LastSync:      domain.Timestamp(a.now),
 		DocumentTitle: section.Title,
 		HeadingPath:   section.HeadingPath,
 		Tags:          make([]string, 0),
@@ -322,7 +317,7 @@ func (a *chunkAggregator) chunkID(section *decodedSection, subIndex int) string 
 	return uuid.NewSHA1(uuid.NameSpaceURL, idPath.Bytes()).String()
 }
 
-func (a *chunkAggregator) writeBlock(buffer *strings.Builder, block decodedBlock) {
+func (a *chunkAggregator) writeBlock(buffer *strings.Builder, block *decodedBlock) {
 	buffer.WriteString(strings.TrimSpace(block.Content))
 	buffer.WriteString("\n\n")
 }

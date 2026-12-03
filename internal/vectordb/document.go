@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/tdrn-org/mnemosyne/internal/domain"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const documentsCollection string = "documents"
@@ -77,14 +78,14 @@ func (s *Store) UpsertDocument(ctx context.Context, document *domain.Document) e
 	return nil
 }
 
-func (s *Store) TouchDocument(ctx context.Context, document *domain.Document) error {
+func (s *Store) TouchDocument(ctx context.Context, document *domain.Document, now time.Time) error {
 	collectionName := s.collectionName(documentsCollection)
 	s.logger.Info("touching document...", slog.String("collection", collectionName))
-	now := domain.Timestamp(time.Now())
+	lastSync := domain.Timestamp(now)
 	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
 		CollectionName: collectionName,
 		Payload: qdrant.NewValueMap(map[string]any{
-			"last_sync": encodeDatetime(now),
+			"last_sync": encodeDatetime(lastSync),
 		}),
 		PointsSelector: qdrant.NewPointsSelector(qdrant.NewIDUUID(document.ID)),
 		Wait:           &waitAlways,
@@ -116,6 +117,30 @@ func (s *Store) LookupDocument(ctx context.Context, path string) (*domain.Docume
 		return nil, err
 	}
 	return document, nil
+}
+
+func (s *Store) DeleteExpiredDocuments(ctx context.Context, now time.Time) error {
+	nowTS := timestamppb.New(now)
+	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
+		CollectionName: s.collectionName(knowledgeCollection),
+		Points: &qdrant.PointsSelector{
+			PointsSelectorOneOf: &qdrant.PointsSelector_Filter{
+				Filter: &qdrant.Filter{
+					Must: []*qdrant.Condition{
+						qdrant.NewDatetimeRange(
+							"last_sync", &qdrant.DatetimeRange{
+								Lt: nowTS,
+							},
+						),
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete expired documents (cause: %w)", err)
+	}
+	return nil
 }
 
 func (s *Store) CountDocuments(ctx context.Context, store *string) (uint64, error) {

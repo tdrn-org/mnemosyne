@@ -19,20 +19,21 @@ package markdown_test
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tdrn-org/mnemosyne/internal/parser/markdown"
 	"github.com/tdrn-org/mnemosyne/internal/tokenizer"
 )
 
-const markdownMDFile string = "testdata/markdown.md"
+const genericMDFile string = "testdata/generic.md"
 
 func TestParser(t *testing.T) {
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
 	parser := markdown.NewParser(t.Name(), tokenizer)
-	source, err := os.ReadFile(markdownMDFile)
+	source, err := os.ReadFile(genericMDFile)
 	require.NoError(t, err)
-	chunks, err := parser.Parse(markdownMDFile, source, 10)
+	chunks, err := parser.Parse(time.Now(), genericMDFile, source, 10)
 	require.NoError(t, err)
 	// A token limit of 10 splits the document at every heading: the root section
 	// plus each heading section that carries text of its own. Sections holding
@@ -50,9 +51,9 @@ func TestParserChunksBySection(t *testing.T) {
 	// made the whole document compete as a single vector.
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
 	parser := markdown.NewParser(t.Name(), tokenizer)
-	source, err := os.ReadFile(markdownMDFile)
+	source, err := os.ReadFile(genericMDFile)
 	require.NoError(t, err)
-	chunks, err := parser.Parse(markdownMDFile, source, 512)
+	chunks, err := parser.Parse(time.Now(), genericMDFile, source, 512)
 	require.NoError(t, err)
 	require.Greater(t, len(chunks), 1)
 	for _, chunk := range chunks {

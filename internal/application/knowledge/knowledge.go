@@ -187,7 +187,7 @@ func (k *Knowledge) Sync(ctx context.Context, last, now time.Time) error {
 	}
 	err := errors.Join(syncErrs...)
 	if err == nil {
-		//TODO: GC
+		err = k.vectorDB.DeleteExpiredDocuments(ctx, now)
 	}
 	return err
 }
@@ -221,7 +221,7 @@ func (s *markdownSync) FindDocument(ctx context.Context, documentPath string) ([
 	s.logger.Info("searching document...", slog.String("document", documentPath))
 	var foundSource []byte
 	err := filepath.WalkDir(s.Cfg.Path, func(path string, d fs.DirEntry, err error) error {
-		return s.walkSources(ctx, func(_ context.Context, path, relPath string, source []byte) error {
+		return s.walkSources(ctx, time.Time{}, func(_ context.Context, _ time.Time, path, relPath string, source []byte) error {
 			if relPath != documentPath {
 				return nil
 			}
@@ -236,9 +236,10 @@ func (s *markdownSync) FindDocument(ctx context.Context, documentPath string) ([
 }
 
 func (s *markdownSync) RunSync(ctx context.Context) error {
+	now := time.Now()
 	s.logger.Info("syncing source...", slog.String("path", s.Cfg.Path))
 	err := filepath.WalkDir(s.Cfg.Path, func(path string, d fs.DirEntry, err error) error {
-		return s.walkSources(ctx, s.syncSource, path, d, err)
+		return s.walkSources(ctx, now, s.syncSource, path, d, err)
 	})
 	if err != nil {
 		s.logger.Error("failed to sync source", slog.Any("err", err))
@@ -246,7 +247,7 @@ func (s *markdownSync) RunSync(ctx context.Context) error {
 	return err
 }
 
-func (s *markdownSync) walkSources(ctx context.Context, fn func(context.Context, string, string, []byte) error, path string, d fs.DirEntry, err0 error) error {
+func (s *markdownSync) walkSources(ctx context.Context, now time.Time, fn func(context.Context, time.Time, string, string, []byte) error, path string, d fs.DirEntry, err0 error) error {
 	pathLogger := s.logger.With(slog.String("path", path))
 	pathLogger.Debug("processing Markdown file")
 	relPath, err := filepath.Rel(s.Cfg.Path, path)
@@ -263,10 +264,10 @@ func (s *markdownSync) walkSources(ctx context.Context, fn func(context.Context,
 		pathLogger.Warn("failed to read Markdown file", slog.Any("err", err))
 		return err
 	}
-	return fn(ctx, path, relPath, source)
+	return fn(ctx, now, path, relPath, source)
 }
 
-func (s *markdownSync) syncSource(ctx context.Context, path, relPath string, source []byte) error {
+func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relPath string, source []byte) error {
 	pathLogger := s.logger.With(slog.String("path", path))
 	sourceHash := crypto.HashData(source)
 	document, err := s.vectorDB.LookupDocument(ctx, relPath)
@@ -275,7 +276,7 @@ func (s *markdownSync) syncSource(ctx context.Context, path, relPath string, sou
 		return err
 	}
 	if document != nil && document.Path == relPath && document.Hash == sourceHash {
-		err = s.vectorDB.TouchDocument(ctx, document)
+		err = s.vectorDB.TouchDocument(ctx, document, now)
 		if err == nil {
 			pathLogger.Debug("skipping unchanged Markdown file")
 		} else {
@@ -287,7 +288,7 @@ func (s *markdownSync) syncSource(ctx context.Context, path, relPath string, sou
 	if tokenLimit == 0 {
 		tokenLimit = DefaultTokenLimit
 	}
-	chunks, err := s.Parser.Parse(relPath, source, tokenLimit)
+	chunks, err := s.Parser.Parse(now, relPath, source, tokenLimit)
 	if err != nil {
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
 		return err
@@ -302,7 +303,7 @@ func (s *markdownSync) syncSource(ctx context.Context, path, relPath string, sou
 		Store:    s.Cfg.Store,
 		Path:     relPath,
 		Hash:     sourceHash,
-		LastSync: domain.Timestamp(time.Now()),
+		LastSync: domain.Timestamp(now),
 	}
 	err = s.vectorDB.UpsertDocument(ctx, document)
 	if err != nil {
