@@ -218,7 +218,7 @@ func (s *Server) startMCPHandler(_ context.Context, _ *config.Config) error {
 
 func (s *Server) startJobTicker(ctx context.Context, cfg *config.Config) error {
 	schedule := serverJobTickerSchedule
-	deadline := 4 * schedule
+	deadline := 60 * time.Minute
 	jobs := []jobticker.JobFunc{
 		s.knowledge.Sync,
 		s.memory.Sync,
