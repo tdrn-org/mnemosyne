@@ -36,6 +36,10 @@ func NewDemoProvider(cfg *config.DemoProviderConfig) *DemoProvider {
 	}
 }
 
+func (p *DemoProvider) EmbeddingModel() string {
+	return "demo"
+}
+
 func (p *DemoProvider) EmbeddingDimension() uint64 {
 	return p.cfg.EmbeddingDimension
 }

@@ -70,6 +70,10 @@ func NewProvider(cfg *config.OllamaProviderConfig) *Provider {
 	return p
 }
 
+func (p *Provider) EmbeddingModel() string {
+	return p.cfg.EmbeddingModel
+}
+
 func (p *Provider) EmbeddingDimension() uint64 {
 	return p.cfg.EmbeddingDimension
 }

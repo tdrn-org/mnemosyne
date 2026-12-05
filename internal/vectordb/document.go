@@ -81,7 +81,7 @@ func (s *Store) UpsertDocument(ctx context.Context, document *domain.Document) e
 func (s *Store) TouchDocument(ctx context.Context, document *domain.Document, now time.Time) error {
 	collectionName := s.collectionName(documentsCollection)
 	s.logger.Info("touching document...", slog.String("collection", collectionName))
-	lastSync := domain.Timestamp(now)
+	lastSync := domain.Timestamp(syncTimestamp(now))
 	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
 		CollectionName: collectionName,
 		Payload: qdrant.NewValueMap(map[string]any{
@@ -122,7 +122,7 @@ func (s *Store) LookupDocument(ctx context.Context, path string) (*domain.Docume
 func (s *Store) DeleteExpiredDocuments(ctx context.Context, store string, now time.Time) error {
 	collectionName := s.collectionName(documentsCollection)
 	s.logger.Info("deleting expired documents...", slog.String("collection", collectionName))
-	nowTS := timestamppb.New(now)
+	nowTS := timestamppb.New(syncTimestamp(now))
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
 		CollectionName: collectionName,
 		Points: &qdrant.PointsSelector{
@@ -139,6 +139,7 @@ func (s *Store) DeleteExpiredDocuments(ctx context.Context, store string, now ti
 				},
 			},
 		},
+		Wait: &waitAlways,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to delete expired documents (cause: %w)", err)

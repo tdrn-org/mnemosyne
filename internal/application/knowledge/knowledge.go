@@ -274,11 +274,11 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 		return err
 	}
 	if document != nil && document.Path == relPath && document.Hash == sourceHash {
-		err = s.vectorDB.TouchDocument(ctx, document, now)
+		err = errors.Join(s.vectorDB.TouchDocument(ctx, document, now), s.vectorDB.TouchChunksByPath(ctx, s.Cfg.Store, relPath, now))
 		if err == nil {
 			pathLogger.Debug("skipping unchanged Markdown file")
 		} else {
-			pathLogger.Error("failed to touch document", slog.Any("err", err))
+			pathLogger.Error("failed to touch unchanged Markdown file", slog.Any("err", err))
 		}
 		return err
 	}
@@ -291,7 +291,7 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
 		return err
 	}
-	err = s.syncChunks(ctx, chunks)
+	err = s.syncChunks(ctx, now, chunks)
 	if err != nil {
 		pathLogger.Error("failed to sync chunks", slog.Any("err", err))
 		return err
@@ -336,25 +336,59 @@ func (s *markdownSync) considerPath(path string, d fs.DirEntry, err0 error) (boo
 	return true, nil
 }
 
-func (s *markdownSync) syncChunks(ctx context.Context, chunks []domain.Chunk) error {
-	for _, chunk := range chunks {
-		chunkText, err := s.renderChunk(&chunk)
+func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []domain.Chunk) error {
+	if len(chunks) == 0 {
+		return nil
+	}
+	texts := make([]string, len(chunks))
+	hashes := make([]string, len(chunks))
+	ids := make([]string, len(chunks))
+	for i := range chunks {
+		text, err := s.renderChunk(&chunks[i])
 		if err != nil {
 			s.logger.Error("failed to render Markdown chunk", slog.Any("err", err))
 			return err
 		}
-		embedding, err := s.embedder.Embed(ctx, chunkText)
+		texts[i] = text
+		hashes[i] = s.embedHash(text)
+		ids[i] = chunks[i].ID
+	}
+	stored, err := s.vectorDB.LookupChunks(ctx, ids)
+	if err != nil {
+		s.logger.Error("failed to lookup Markdown chunks", slog.Any("err", err))
+		return err
+	}
+	unchanged := make([]string, 0, len(chunks))
+	for i := range chunks {
+		chunk := &chunks[i]
+		chunk.ChunkHash = hashes[i]
+		chunk.LastSync = domain.Timestamp(now)
+		if existing, found := stored[chunk.ID]; found && existing.ChunkHash == hashes[i] {
+			unchanged = append(unchanged, chunk.ID)
+			continue
+		}
+		embedding, err := s.embedder.Embed(ctx, texts[i])
 		if err != nil {
 			s.logger.Error("failed to generate embedding for Markdown chunk", slog.Any("err", err))
 			return err
 		}
-		err = s.vectorDB.UpsertChunk(ctx, &chunk, embedding...)
+		err = s.vectorDB.UpsertChunk(ctx, chunk, embedding...)
 		if err != nil {
 			s.logger.Error("failed to upsert Markdown chunk", slog.Any("err", err))
 			return err
 		}
 	}
-	return nil
+	return s.vectorDB.TouchChunks(ctx, unchanged, now)
+}
+
+// embedHash is the chunk delta key. It covers the exact text that is handed to the
+// embedder, which is the rendered chunk (render template, document title and
+// heading path included), plus the embedding model. A chunk whose key equals the
+// stored one is not embedded again but only touched, so changing the render
+// template or switching the embedding model re-embeds the store instead of
+// silently leaving vectors of the old template or model behind.
+func (s *markdownSync) embedHash(text string) string {
+	return crypto.HashString(s.embedder.EmbeddingModel() + "\x00" + text)
 }
 
 func (s *markdownSync) renderChunk(chunk *domain.Chunk) (string, error) {

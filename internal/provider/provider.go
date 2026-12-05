@@ -19,6 +19,10 @@ package provider
 import "context"
 
 type Embedder interface {
+	// EmbeddingModel identifies the model the embeddings are generated with.
+	// It is part of the chunk delta key, so switching models re-embeds the
+	// stored chunks instead of silently reusing vectors of another model.
+	EmbeddingModel() string
 	EmbeddingDimension() uint64
 	Embed(ctx context.Context, text string) ([]float32, error)
 }

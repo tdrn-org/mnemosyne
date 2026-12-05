@@ -48,6 +48,12 @@ func (s *Store) knowledgeCollectionUpdates(dimension uint64, reset bool) []schem
 	})
 	updates = append(updates, &schemaUpdateFieldIndex{
 		CollectionName: collectionName,
+		FieldName:      "path",
+		FieldType:      qdrant.FieldType_FieldTypeKeyword.Enum(),
+		Reset:          reset,
+	})
+	updates = append(updates, &schemaUpdateFieldIndex{
+		CollectionName: collectionName,
 		FieldName:      "last_sync",
 		FieldType:      qdrant.FieldType_FieldTypeDatetime.Enum(),
 		Reset:          reset,
@@ -113,10 +119,13 @@ func (s *Store) SearchChunks(ctx context.Context, store *string, limit *uint64, 
 	return chunks, nil
 }
 
+// lookupChunksBatchSize bounds the number of ids sent in a single point lookup.
+const lookupChunksBatchSize int = 256
+
 func (s *Store) DeleteExpiredChunks(ctx context.Context, store string, now time.Time) error {
 	collectionName := s.collectionName(knowledgeCollection)
 	s.logger.Info("deleting expired chunks...", slog.String("collection", collectionName))
-	nowTS := timestamppb.New(now)
+	nowTS := timestamppb.New(syncTimestamp(now))
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
 		CollectionName: collectionName,
 		Points: &qdrant.PointsSelector{
@@ -133,11 +142,101 @@ func (s *Store) DeleteExpiredChunks(ctx context.Context, store string, now time.
 				},
 			},
 		},
+		Wait: &waitAlways,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to delete expired chunks (cause: %w)", err)
 	}
 	return nil
+}
+
+// LookupChunks returns the stored chunks for the given chunk ids, keyed by chunk
+// id. Chunks that are not stored are simply missing from the result. Vectors are
+// not fetched: the caller only needs the payload to decide whether a chunk has
+// to be embedded again.
+func (s *Store) LookupChunks(ctx context.Context, ids []string) (map[string]*domain.Chunk, error) {
+	chunks := make(map[string]*domain.Chunk, len(ids))
+	if len(ids) == 0 {
+		return chunks, nil
+	}
+	collectionName := s.collectionName(knowledgeCollection)
+	s.logger.Info("looking up chunks...", slog.String("collection", collectionName), slog.Int("count", len(ids)))
+	for start := 0; start < len(ids); start += lookupChunksBatchSize {
+		end := min(start+lookupChunksBatchSize, len(ids))
+		pointIDs := make([]*qdrant.PointId, 0, end-start)
+		for _, id := range ids[start:end] {
+			pointIDs = append(pointIDs, qdrant.NewIDUUID(id))
+		}
+		res, err := s.client.Get(ctx, &qdrant.GetPoints{
+			CollectionName: collectionName,
+			Ids:            pointIDs,
+			WithPayload:    qdrant.NewWithPayload(true),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to lookup chunks (cause: %w)", err)
+		}
+		for _, point := range res {
+			chunk := &domain.Chunk{}
+			if err := DecodeFromPoint(chunk, point); err != nil {
+				return nil, err
+			}
+			chunks[chunk.ID] = chunk
+		}
+	}
+	return chunks, nil
+}
+
+// TouchChunks marks the given chunks as seen by updating their last_sync only.
+// Payload fields and vectors stay untouched, so a chunk whose content is still
+// current never has to be embedded again.
+func (s *Store) TouchChunks(ctx context.Context, ids []string, now time.Time) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	collectionName := s.collectionName(knowledgeCollection)
+	s.logger.Info("touching chunks...", slog.String("collection", collectionName), slog.Int("count", len(ids)))
+	pointIDs := make([]*qdrant.PointId, 0, len(ids))
+	for _, id := range ids {
+		pointIDs = append(pointIDs, qdrant.NewIDUUID(id))
+	}
+	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
+		CollectionName: collectionName,
+		Payload:        lastSyncPayload(now),
+		PointsSelector: qdrant.NewPointsSelectorIDs(pointIDs),
+		Wait:           &waitAlways,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to touch chunks (cause: %w)", err)
+	}
+	return nil
+}
+
+// TouchChunksByPath marks every chunk currently stored for the given document as
+// seen. This is what keeps the chunks of an unchanged document alive: the
+// document delta check skips parsing, so nothing else would refresh their
+// last_sync and the end-of-run discarding would treat them as vanished.
+func (s *Store) TouchChunksByPath(ctx context.Context, store, path string, now time.Time) error {
+	collectionName := s.collectionName(knowledgeCollection)
+	s.logger.Info("touching chunks...", slog.String("collection", collectionName), slog.String("path", path))
+	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
+		CollectionName: collectionName,
+		Payload:        lastSyncPayload(now),
+		PointsSelector: qdrant.NewPointsSelectorFilter(&qdrant.Filter{
+			Must: []*qdrant.Condition{
+				qdrant.NewMatchKeyword("store", store),
+				qdrant.NewMatchKeyword("path", path),
+			},
+		}),
+		Wait: &waitAlways,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to touch chunks of '%s' (cause: %w)", path, err)
+	}
+	return nil
+}
+
+func lastSyncPayload(now time.Time) map[string]*qdrant.Value {
+	return qdrant.NewValueMap(map[string]any{"last_sync": encodeDatetime(syncTimestamp(now))})
 }
 
 func (s *Store) CountChunks(ctx context.Context, store *string) (uint64, error) {
