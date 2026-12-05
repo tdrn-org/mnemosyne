@@ -34,7 +34,7 @@ func TestChunkDeltaAndDiscarding(t *testing.T) {
 	defer vectorDB.Close()
 
 	store := "teststore"
-	now := time.Now()
+	now := domain.Timestamp(time.Now())
 	newChunk := func(path, chunkHash, content string) *domain.Chunk {
 		return &domain.Chunk{
 			ID:            uuid.NewString(),
@@ -66,7 +66,7 @@ func TestChunkDeltaAndDiscarding(t *testing.T) {
 
 	// Next run, an hour later: a.md is unchanged, b.md is no longer on disk and
 	// one section of a.md was rewritten.
-	next := now.Add(time.Hour)
+	next := domain.Timestamp(now.Add(time.Hour))
 	require.NoError(t, vectorDB.TouchChunksByPath(t.Context(), store, "a.md", next))
 	changed.ChunkHash = "hash-after"
 	changed.Content = "content after the change"
@@ -89,4 +89,42 @@ func TestChunkDeltaAndDiscarding(t *testing.T) {
 	require.Equal(t, "hash-kept", stored[kept.ID].ChunkHash, "touching must not rewrite the chunk hash")
 	require.Equal(t, kept.Content, stored[kept.ID].Content, "touching must not rewrite the payload")
 	require.Equal(t, "hash-after", stored[changed.ID].ChunkHash)
+}
+
+// TestDiscardRequiresNormalizedBound is a guard rail, not a feature: it pins down why
+// every sync timestamp has to pass domain.Timestamp. The payload stores whole
+// seconds, so a bound taken from a raw time.Now() is more precise than the stored
+// value and discards the chunks of the current run along with the stale ones.
+func TestDiscardRequiresNormalizedBound(t *testing.T) {
+	vectorDB, provider := testVectorDB(t)
+	defer vectorDB.Close()
+
+	store := "teststore"
+	now := domain.Timestamp(time.Now())
+	chunk := &domain.Chunk{
+		ID:            uuid.NewString(),
+		Store:         store,
+		Path:          "a.md",
+		ChunkIndex:    0,
+		ChunkHash:     "hash",
+		LastSync:      domain.Timestamp(now),
+		DocumentTitle: "A document about everything",
+		HeadingPath:   []string{"A document about everything"},
+		Tags:          []string{},
+		Links:         []string{},
+		Content:       "content",
+	}
+	vector, err := provider.Embed(t.Context(), chunk.Content)
+	require.NoError(t, err)
+	require.NoError(t, vectorDB.UpsertChunk(t.Context(), chunk, vector...))
+
+	// Still the same second, but later than the second the payload can store. Qdrant
+	// compares datetimes finer than that, so this bound is "later" and the chunk is
+	// discarded: the same happens to a raw time.Now(), whose sub-second part is
+	// non-zero in practically every call.
+	require.NoError(t, vectorDB.DeleteExpiredChunks(t.Context(), store, now.Add(time.Microsecond)))
+
+	count, err := vectorDB.CountChunks(t.Context(), &store)
+	require.NoError(t, err)
+	require.Equal(t, uint64(0), count, "an unnormalized bound discards chunks written in the same second")
 }

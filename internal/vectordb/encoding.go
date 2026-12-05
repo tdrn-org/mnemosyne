@@ -189,16 +189,6 @@ func encodeDatetime(t time.Time) string {
 	return t.Format(time.RFC3339)
 }
 
-// syncTimestamp reduces t to the precision encodeDatetime actually stores, i.e.
-// whole seconds. Datetime filters used for "discard whatever this run did not
-// see" must be built from a value passed through here: comparing a
-// nanosecond-precise bound against a second-precise payload makes *every* point
-// written during the current run look older than the bound, so the point that
-// was just touched is discarded along with the stale ones.
-func syncTimestamp(t time.Time) time.Time {
-	return t.Truncate(time.Second)
-}
-
 func decodeDatetime(s string) (time.Time, error) {
 	return time.Parse(time.RFC3339, s)
 }

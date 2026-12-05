@@ -232,7 +232,10 @@ func (s *markdownSync) FindDocument(ctx context.Context, documentPath string) ([
 }
 
 func (s *markdownSync) RunSync(ctx context.Context) error {
-	now := time.Now()
+	// The run's timestamp is normalized once, here: every last_sync written or
+	// compared against in this run has to be the same value, otherwise a chunk
+	// touched a few nanoseconds ago looks older than the discarding bound.
+	now := domain.Timestamp(time.Now())
 	s.logger.Info("syncing source...", slog.String("path", s.Cfg.Path), slog.Any("now", now))
 	err := filepath.WalkDir(s.Cfg.Path, func(path string, d fs.DirEntry, err error) error {
 		return s.walkSources(ctx, now, s.syncSource, path, d, err)

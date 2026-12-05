@@ -175,7 +175,7 @@ func (m *Memory) TouchMemory(ctx context.Context, id string) error {
 
 func (m *Memory) Sync(ctx context.Context, last, now time.Time) error {
 	m.logger.Info("discarding expired memories...")
-	err := m.vectorDB.DeleteExpiredMemories(ctx, now)
+	err := m.vectorDB.DeleteExpiredMemories(ctx, domain.Timestamp(now))
 	if err != nil {
 		return fmt.Errorf("failed to discard expired memories (cause: %w)", err)
 	}

@@ -81,7 +81,7 @@ func (s *Store) UpsertDocument(ctx context.Context, document *domain.Document) e
 func (s *Store) TouchDocument(ctx context.Context, document *domain.Document, now time.Time) error {
 	collectionName := s.collectionName(documentsCollection)
 	s.logger.Info("touching document...", slog.String("collection", collectionName))
-	lastSync := domain.Timestamp(syncTimestamp(now))
+	lastSync := domain.Timestamp(now)
 	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
 		CollectionName: collectionName,
 		Payload: qdrant.NewValueMap(map[string]any{
@@ -119,10 +119,14 @@ func (s *Store) LookupDocument(ctx context.Context, path string) (*domain.Docume
 	return document, nil
 }
 
+// DeleteExpiredDocuments discards every document entry of the given store that the
+// current run did not touch. now is expected to be normalized via domain.Timestamp:
+// the payload stores whole seconds, so a finer bound would discard the entries this
+// very run has just written as well.
 func (s *Store) DeleteExpiredDocuments(ctx context.Context, store string, now time.Time) error {
 	collectionName := s.collectionName(documentsCollection)
 	s.logger.Info("deleting expired documents...", slog.String("collection", collectionName))
-	nowTS := timestamppb.New(syncTimestamp(now))
+	nowTS := timestamppb.New(now)
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
 		CollectionName: collectionName,
 		Points: &qdrant.PointsSelector{

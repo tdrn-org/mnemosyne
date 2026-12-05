@@ -122,10 +122,14 @@ func (s *Store) SearchChunks(ctx context.Context, store *string, limit *uint64, 
 // lookupChunksBatchSize bounds the number of ids sent in a single point lookup.
 const lookupChunksBatchSize int = 256
 
+// DeleteExpiredChunks discards every chunk of the given store that the current run
+// did not touch. now is expected to be normalized via domain.Timestamp: the payload
+// stores whole seconds, so a finer bound would discard the chunks this very run has
+// just written as well.
 func (s *Store) DeleteExpiredChunks(ctx context.Context, store string, now time.Time) error {
 	collectionName := s.collectionName(knowledgeCollection)
 	s.logger.Info("deleting expired chunks...", slog.String("collection", collectionName))
-	nowTS := timestamppb.New(syncTimestamp(now))
+	nowTS := timestamppb.New(now)
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
 		CollectionName: collectionName,
 		Points: &qdrant.PointsSelector{
@@ -236,7 +240,7 @@ func (s *Store) TouchChunksByPath(ctx context.Context, store, path string, now t
 }
 
 func lastSyncPayload(now time.Time) map[string]*qdrant.Value {
-	return qdrant.NewValueMap(map[string]any{"last_sync": encodeDatetime(syncTimestamp(now))})
+	return qdrant.NewValueMap(map[string]any{"last_sync": encodeDatetime(now)})
 }
 
 func (s *Store) CountChunks(ctx context.Context, store *string) (uint64, error) {
