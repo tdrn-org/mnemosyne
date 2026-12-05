@@ -190,17 +190,18 @@ func (k *Knowledge) Sync(ctx context.Context, last, now time.Time) error {
 
 func (k *Knowledge) observeDocumentChunkCount(ctx context.Context) {
 	for _, markdownSync := range k.markdownSyncs {
-		documentCount, err := k.vectorDB.CountDocuments(ctx, nil)
+		store := markdownSync.Cfg.Store
+		documentCount, err := k.vectorDB.CountDocuments(ctx, &store)
 		if err == nil {
-			k.metricsRecorder.ObserveDocumentCount(markdownSync.Cfg.Store, documentCount)
+			k.metricsRecorder.ObserveDocumentCount(store, documentCount)
 		} else {
-			k.logger.Error("failed to query document count", slog.Any("err", err))
+			k.logger.Error("failed to query document count", slog.String("store", store), slog.Any("err", err))
 		}
-		chunkCount, err := k.vectorDB.CountChunks(ctx, nil)
+		chunkCount, err := k.vectorDB.CountChunks(ctx, &store)
 		if err == nil {
-			k.metricsRecorder.ObserveChunkCount(markdownSync.Cfg.Store, chunkCount)
+			k.metricsRecorder.ObserveChunkCount(store, chunkCount)
 		} else {
-			k.logger.Error("failed to query chunk count", slog.Any("err", err))
+			k.logger.Error("failed to query chunk count", slog.String("store", store), slog.Any("err", err))
 		}
 	}
 }
