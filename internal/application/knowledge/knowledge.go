@@ -271,13 +271,16 @@ func (s *markdownSync) walkSources(ctx context.Context, now time.Time, fn func(c
 
 func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relPath string, source []byte) error {
 	pathLogger := s.logger.With(slog.String("path", path))
-	sourceHash := crypto.HashData(source)
+	// The stored hash covers the file content *and* the sync configuration: a changed
+	// embedding model, render template, token limit or nature has to re-parse the
+	// source, otherwise the store keeps chunks that were built for the old setup.
+	documentHash := crypto.HashString(s.syncFingerprint() + "\x00" + crypto.HashData(source))
 	document, err := s.vectorDB.LookupDocument(ctx, relPath)
 	if err != nil {
 		pathLogger.Error("failed to lookup document", slog.Any("err", err))
 		return err
 	}
-	if document != nil && document.Path == relPath && document.Hash == sourceHash {
+	if document != nil && document.Path == relPath && document.Hash == documentHash {
 		err = errors.Join(s.vectorDB.TouchDocument(ctx, document, now), s.vectorDB.TouchChunksByPath(ctx, s.Cfg.Store, relPath, now))
 		if err == nil {
 			pathLogger.Debug("skipping unchanged Markdown file")
@@ -286,10 +289,7 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 		}
 		return err
 	}
-	tokenLimit := s.Cfg.ChunkTokenLimit
-	if tokenLimit == 0 {
-		tokenLimit = DefaultTokenLimit
-	}
+	tokenLimit := s.resolveTokenLimit()
 	chunks, err := s.Parser.Parse(now, relPath, source, tokenLimit)
 	if err != nil {
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
@@ -304,7 +304,7 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 		ID:       vectordb.DocumentID(relPath),
 		Store:    s.Cfg.Store,
 		Path:     relPath,
-		Hash:     sourceHash,
+		Hash:     documentHash,
 		LastSync: domain.Timestamp(now),
 	}
 	err = s.vectorDB.UpsertDocument(ctx, document)
@@ -395,11 +395,35 @@ func (s *markdownSync) embedHash(text string) string {
 	return crypto.HashString(s.embedder.EmbeddingModel() + "\x00" + text)
 }
 
-func (s *markdownSync) renderChunk(chunk *domain.Chunk) (string, error) {
-	templText := s.Cfg.ChunkRenderTemplate
-	if templText == "" {
-		templText = DefaultRenderTemplate
+// resolveRenderTemplate is the template renderChunk actually uses, and by that also
+// what the sync fingerprint has to cover.
+func (s *markdownSync) resolveRenderTemplate() string {
+	if s.Cfg.ChunkRenderTemplate == "" {
+		return DefaultRenderTemplate
 	}
+	return s.Cfg.ChunkRenderTemplate
+}
+
+// resolveTokenLimit is the chunk size the parser actually uses.
+func (s *markdownSync) resolveTokenLimit() int {
+	if s.Cfg.ChunkTokenLimit == 0 {
+		return DefaultTokenLimit
+	}
+	return s.Cfg.ChunkTokenLimit
+}
+
+// syncFingerprint covers everything that determines what a sync writes into the store:
+// the embedding model decides the vectors, the render template the text that gets
+// embedded, the token limit the chunk boundaries and the nature the parsing. It is part
+// of the document hash, so changing any of them re-parses the source instead of leaving
+// chunks behind that were built for the previous configuration. The chunk hash then
+// decides per chunk whether it really has to be embedded again.
+func (s *markdownSync) syncFingerprint() string {
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%s", s.embedder.EmbeddingModel(), s.resolveRenderTemplate(), s.resolveTokenLimit(), s.Cfg.Nature)
+}
+
+func (s *markdownSync) renderChunk(chunk *domain.Chunk) (string, error) {
+	templText := s.resolveRenderTemplate()
 	funcs := template.FuncMap{
 		"join": strings.Join,
 	}
