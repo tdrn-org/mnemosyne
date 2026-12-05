@@ -60,3 +60,41 @@ func TestParserChunksBySection(t *testing.T) {
 		require.NotEmpty(t, chunk.Content)
 	}
 }
+
+// TestParserChunkIDsAreUnique pins down that a document never yields two chunks with
+// the same id. The id path used to be concatenated without a separator, so a section
+// with a heading path and an empty title hashed to the same id as a section with an
+// empty heading path and that title. A heading level jump produces exactly such an
+// intermediate section, and the store then silently kept only one of the two chunks.
+func TestParserChunkIDsAreUnique(t *testing.T) {
+	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
+	parser := markdown.NewParser(t.Name(), tokenizer)
+	source := []byte(`Einleitung ohne Überschrift.
+
+# Kapitel
+
+Text im Kapitel.
+
+### Unterabschnitt nach einem Ebenensprung
+
+Text im Unterabschnitt.
+
+# Wiederholte Überschrift
+
+Erster Abschnitt.
+
+# Wiederholte Überschrift
+
+Zweiter Abschnitt.
+`)
+	chunks, err := parser.Parse(time.Now(), "doc.md", source, 5)
+	require.NoError(t, err)
+	require.Greater(t, len(chunks), 3)
+	ids := make(map[string]struct{}, len(chunks))
+	for _, chunk := range chunks {
+		_, duplicate := ids[chunk.ID]
+		require.Falsef(t, duplicate, "duplicate chunk id for section %q", chunk.DocumentTitle)
+		ids[chunk.ID] = struct{}{}
+	}
+	require.Len(t, ids, len(chunks))
+}

@@ -88,10 +88,11 @@ type decodedBlock struct {
 
 func (d *chunkDecoder) Chunk(tokenLimit int) []domain.Chunk {
 	aggregator := &chunkAggregator{
-		now:        d.now,
-		decoder:    d,
-		tokenLimit: tokenLimit,
-		chunks:     make([]domain.Chunk, 0),
+		now:         d.now,
+		decoder:     d,
+		tokenLimit:  tokenLimit,
+		chunks:      make([]domain.Chunk, 0),
+		occurrences: make(map[string]int),
 	}
 	chunks := aggregator.Chunk(d.rootSection)
 	return chunks
@@ -208,6 +209,10 @@ type chunkAggregator struct {
 	decoder    *chunkDecoder
 	tokenLimit int
 	chunks     []domain.Chunk
+	// occurrences counts how often a base id path has been used within this
+	// document, so that sections sharing heading path and title still get
+	// distinct chunk ids.
+	occurrences map[string]int
 }
 
 func (a *chunkAggregator) Chunk(section *decodedSection) []domain.Chunk {
@@ -306,14 +311,31 @@ func (a *chunkAggregator) renderShallow(section *decodedSection) string {
 	return buffer.String()
 }
 
+// chunkIDSeparator delimits the parts of a chunk id path. Without a separator the
+// parts would run into each other and "heading path [X] with an empty title" would
+// hash to the same id as "empty heading path with title X" - one of the two chunks
+// would then silently overwrite the other in the store.
+const chunkIDSeparator string = "\x00"
+
 func (a *chunkAggregator) chunkID(section *decodedSection, subIndex int) string {
 	idPath := bytes.Buffer{}
 	idPath.WriteString(a.decoder.path)
 	for _, heading := range section.HeadingPath {
+		idPath.WriteString(chunkIDSeparator)
 		idPath.WriteString(heading)
 	}
+	idPath.WriteString(chunkIDSeparator)
 	idPath.WriteString(section.Title)
+	idPath.WriteString(chunkIDSeparator)
 	idPath.WriteString(strconv.Itoa(subIndex))
+	// A heading level jump produces an intermediate section with an empty title, and
+	// a document may repeat the very same heading. Those sections share heading path
+	// and title, so the occurrence within the document disambiguates them.
+	key := idPath.String()
+	occurrence := a.occurrences[key]
+	a.occurrences[key] = occurrence + 1
+	idPath.WriteString(chunkIDSeparator)
+	idPath.WriteString(strconv.Itoa(occurrence))
 	return uuid.NewSHA1(uuid.NameSpaceURL, idPath.Bytes()).String()
 }
 
