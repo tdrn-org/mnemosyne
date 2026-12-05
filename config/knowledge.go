@@ -28,8 +28,9 @@ type KnowledgeConfig struct {
 type MarkdownNature string
 
 const (
-	MarkdownNatureGeneric  MarkdownNature = "generic"
-	MarkdownNatureObsidian MarkdownNature = "obsidian"
+	MarkdownNatureGeneric      MarkdownNature = "generic"
+	MarkdownNatureObsidian     MarkdownNature = "obsidian"
+	MarkdownNatureSilverBullet MarkdownNature = "silverbullet"
 )
 
 type MarkdownSourceConfig struct {
@@ -42,13 +43,15 @@ type MarkdownSourceConfig struct {
 }
 
 var markdownNatureMarshalMap map[MarkdownNature]string = map[MarkdownNature]string{
-	MarkdownNatureGeneric:  string(MarkdownNatureGeneric),
-	MarkdownNatureObsidian: string(MarkdownNatureObsidian),
+	MarkdownNatureGeneric:      string(MarkdownNatureGeneric),
+	MarkdownNatureObsidian:     string(MarkdownNatureObsidian),
+	MarkdownNatureSilverBullet: string(MarkdownNatureSilverBullet),
 }
 
 var markdownNatureUnmarshalMap map[string]MarkdownNature = map[string]MarkdownNature{
-	string(MarkdownNatureGeneric):  MarkdownNatureGeneric,
-	string(MarkdownNatureObsidian): MarkdownNatureObsidian,
+	string(MarkdownNatureGeneric):      MarkdownNatureGeneric,
+	string(MarkdownNatureObsidian):     MarkdownNatureObsidian,
+	string(MarkdownNatureSilverBullet): MarkdownNatureSilverBullet,
 }
 
 func (n MarkdownNature) MarshalText() ([]byte, error) {
