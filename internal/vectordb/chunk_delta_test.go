@@ -64,10 +64,10 @@ func TestChunkDeltaAndDiscarding(t *testing.T) {
 	require.Len(t, stored, 3)
 	require.Equal(t, "hash-kept", stored[kept.ID].ChunkHash)
 
-	// Next run, an hour later: a.md is unchanged, b.md is no longer on disk and
-	// one section of a.md was rewritten.
+	// Next run, an hour later: the chunk of a.md that is still current is only
+	// touched, b.md is no longer on disk and one section of a.md was rewritten.
 	next := domain.Timestamp(now.Add(time.Hour))
-	require.NoError(t, vectorDB.TouchChunksByPath(t.Context(), store, "a.md", next))
+	require.NoError(t, vectorDB.TouchChunks(t.Context(), []string{kept.ID}, next))
 	changed.ChunkHash = "hash-after"
 	changed.Content = "content after the change"
 	changed.LastSync = domain.Timestamp(next)

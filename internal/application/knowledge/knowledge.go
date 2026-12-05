@@ -271,40 +271,34 @@ func (s *markdownSync) walkSources(ctx context.Context, now time.Time, fn func(c
 
 func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relPath string, source []byte) error {
 	pathLogger := s.logger.With(slog.String("path", path))
-	// The stored hash covers the file content *and* the sync configuration: a changed
-	// embedding model, render template, token limit or nature has to re-parse the
-	// source, otherwise the store keeps chunks that were built for the old setup.
-	documentHash := crypto.HashString(s.syncFingerprint() + "\x00" + crypto.HashData(source))
-	document, err := s.vectorDB.LookupDocument(ctx, relPath)
-	if err != nil {
-		pathLogger.Error("failed to lookup document", slog.Any("err", err))
-		return err
-	}
-	if document != nil && document.Path == relPath && document.Hash == documentHash {
-		err = errors.Join(s.vectorDB.TouchDocument(ctx, document, now), s.vectorDB.TouchChunksByPath(ctx, s.Cfg.Store, relPath, now))
-		if err == nil {
-			pathLogger.Debug("skipping unchanged Markdown file")
-		} else {
-			pathLogger.Error("failed to touch unchanged Markdown file", slog.Any("err", err))
-		}
-		return err
-	}
-	tokenLimit := s.resolveTokenLimit()
-	chunks, err := s.Parser.Parse(now, relPath, source, tokenLimit)
+	// The source is parsed on every run, regardless of whether its content changed:
+	// only then is the set of chunks this file produces actually known, and only then
+	// can anything that is still stored for this path but no longer produced by the
+	// parser be discarded. A cheap early return would freeze such leftovers forever.
+	chunks, err := s.Parser.Parse(now, relPath, source, s.resolveTokenLimit())
 	if err != nil {
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
 		return err
 	}
-	err = s.syncChunks(ctx, now, chunks)
+	unchanged, err := s.syncChunks(ctx, now, chunks)
 	if err != nil {
 		pathLogger.Error("failed to sync chunks", slog.Any("err", err))
 		return err
 	}
-	document = &domain.Document{
+	err = s.vectorDB.TouchChunks(ctx, unchanged, now)
+	if err != nil {
+		pathLogger.Error("failed to touch unchanged Markdown chunks", slog.Any("err", err))
+		return err
+	}
+	pathLogger.Debug("synced Markdown file", slog.Int("chunks", len(chunks)), slog.Int("reembedded", len(chunks)-len(unchanged)))
+	// The document entry carries the sync timestamp the discarding uses to tell existing
+	// files from vanished ones, so it is written last: an aborted run leaves it stale and
+	// the next run simply repeats the work.
+	document := &domain.Document{
 		ID:       vectordb.DocumentID(relPath),
 		Store:    s.Cfg.Store,
 		Path:     relPath,
-		Hash:     documentHash,
+		Hash:     crypto.HashData(source),
 		LastSync: domain.Timestamp(now),
 	}
 	err = s.vectorDB.UpsertDocument(ctx, document)
@@ -340,9 +334,9 @@ func (s *markdownSync) considerPath(path string, d fs.DirEntry, err0 error) (boo
 	return true, nil
 }
 
-func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []domain.Chunk) error {
+func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []domain.Chunk) ([]string, error) {
 	if len(chunks) == 0 {
-		return nil
+		return nil, nil
 	}
 	texts := make([]string, len(chunks))
 	hashes := make([]string, len(chunks))
@@ -351,7 +345,7 @@ func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []d
 		text, err := s.renderChunk(&chunks[i])
 		if err != nil {
 			s.logger.Error("failed to render Markdown chunk", slog.Any("err", err))
-			return err
+			return nil, err
 		}
 		texts[i] = text
 		hashes[i] = s.embedHash(text)
@@ -360,7 +354,7 @@ func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []d
 	stored, err := s.vectorDB.LookupChunks(ctx, ids)
 	if err != nil {
 		s.logger.Error("failed to lookup Markdown chunks", slog.Any("err", err))
-		return err
+		return nil, err
 	}
 	unchanged := make([]string, 0, len(chunks))
 	for i := range chunks {
@@ -374,15 +368,15 @@ func (s *markdownSync) syncChunks(ctx context.Context, now time.Time, chunks []d
 		embedding, err := s.embedder.Embed(ctx, texts[i])
 		if err != nil {
 			s.logger.Error("failed to generate embedding for Markdown chunk", slog.Any("err", err))
-			return err
+			return nil, err
 		}
 		err = s.vectorDB.UpsertChunk(ctx, chunk, embedding...)
 		if err != nil {
 			s.logger.Error("failed to upsert Markdown chunk", slog.Any("err", err))
-			return err
+			return nil, err
 		}
 	}
-	return s.vectorDB.TouchChunks(ctx, unchanged, now)
+	return unchanged, nil
 }
 
 // embedHash is the chunk delta key. It covers the exact text that is handed to the
@@ -410,16 +404,6 @@ func (s *markdownSync) resolveTokenLimit() int {
 		return DefaultTokenLimit
 	}
 	return s.Cfg.ChunkTokenLimit
-}
-
-// syncFingerprint covers everything that determines what a sync writes into the store:
-// the embedding model decides the vectors, the render template the text that gets
-// embedded, the token limit the chunk boundaries and the nature the parsing. It is part
-// of the document hash, so changing any of them re-parses the source instead of leaving
-// chunks behind that were built for the previous configuration. The chunk hash then
-// decides per chunk whether it really has to be embedded again.
-func (s *markdownSync) syncFingerprint() string {
-	return fmt.Sprintf("%s\x00%s\x00%d\x00%s", s.embedder.EmbeddingModel(), s.resolveRenderTemplate(), s.resolveTokenLimit(), s.Cfg.Nature)
 }
 
 func (s *markdownSync) renderChunk(chunk *domain.Chunk) (string, error) {

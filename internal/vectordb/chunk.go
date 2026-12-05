@@ -215,30 +215,6 @@ func (s *Store) TouchChunks(ctx context.Context, ids []string, now time.Time) er
 	return nil
 }
 
-// TouchChunksByPath marks every chunk currently stored for the given document as
-// seen. This is what keeps the chunks of an unchanged document alive: the
-// document delta check skips parsing, so nothing else would refresh their
-// last_sync and the end-of-run discarding would treat them as vanished.
-func (s *Store) TouchChunksByPath(ctx context.Context, store, path string, now time.Time) error {
-	collectionName := s.collectionName(knowledgeCollection)
-	s.logger.Info("touching chunks...", slog.String("collection", collectionName), slog.String("path", path))
-	_, err := s.client.SetPayload(ctx, &qdrant.SetPayloadPoints{
-		CollectionName: collectionName,
-		Payload:        lastSyncPayload(now),
-		PointsSelector: qdrant.NewPointsSelectorFilter(&qdrant.Filter{
-			Must: []*qdrant.Condition{
-				qdrant.NewMatchKeyword("store", store),
-				qdrant.NewMatchKeyword("path", path),
-			},
-		}),
-		Wait: &waitAlways,
-	})
-	if err != nil {
-		return fmt.Errorf("failed to touch chunks of '%s' (cause: %w)", path, err)
-	}
-	return nil
-}
-
 func lastSyncPayload(now time.Time) map[string]*qdrant.Value {
 	return qdrant.NewValueMap(map[string]any{"last_sync": encodeDatetime(now)})
 }

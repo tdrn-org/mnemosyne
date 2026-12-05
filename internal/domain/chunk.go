@@ -44,6 +44,5 @@ type ChunkStore interface {
 	UpsertChunk(ctx context.Context, chunk *Chunk, embedding ...float32) error
 	LookupChunks(ctx context.Context, ids []string) (map[string]*Chunk, error)
 	TouchChunks(ctx context.Context, ids []string, now time.Time) error
-	TouchChunksByPath(ctx context.Context, store, path string, now time.Time) error
 	SearchChunks(ctx context.Context, limit *uint64, vector ...float32) ([]Chunk, error)
 }
