@@ -185,11 +185,7 @@ func (k *Knowledge) Sync(ctx context.Context, last, now time.Time) error {
 			k.observeDocumentChunkCount(ctx)
 		}
 	}
-	err := errors.Join(syncErrs...)
-	if err == nil {
-		err = k.vectorDB.DeleteExpiredDocuments(ctx, now)
-	}
-	return err
+	return errors.Join(syncErrs...)
 }
 
 func (k *Knowledge) observeDocumentChunkCount(ctx context.Context) {
@@ -241,7 +237,9 @@ func (s *markdownSync) RunSync(ctx context.Context) error {
 	err := filepath.WalkDir(s.Cfg.Path, func(path string, d fs.DirEntry, err error) error {
 		return s.walkSources(ctx, now, s.syncSource, path, d, err)
 	})
-	if err != nil {
+	if err == nil {
+		err = errors.Join(s.vectorDB.DeleteExpiredChunks(ctx, s.Cfg.Store, now), s.vectorDB.DeleteExpiredDocuments(ctx, s.Cfg.Store, now))
+	} else {
 		s.logger.Error("failed to sync source", slog.Any("err", err))
 	}
 	return err

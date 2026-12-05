@@ -119,14 +119,17 @@ func (s *Store) LookupDocument(ctx context.Context, path string) (*domain.Docume
 	return document, nil
 }
 
-func (s *Store) DeleteExpiredDocuments(ctx context.Context, now time.Time) error {
+func (s *Store) DeleteExpiredDocuments(ctx context.Context, store string, now time.Time) error {
+	collectionName := s.collectionName(documentsCollection)
+	s.logger.Info("deleting expired documents...", slog.String("collection", collectionName))
 	nowTS := timestamppb.New(now)
 	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
-		CollectionName: s.collectionName(knowledgeCollection),
+		CollectionName: collectionName,
 		Points: &qdrant.PointsSelector{
 			PointsSelectorOneOf: &qdrant.PointsSelector_Filter{
 				Filter: &qdrant.Filter{
 					Must: []*qdrant.Condition{
+						qdrant.NewMatchKeyword("store", store),
 						qdrant.NewDatetimeRange(
 							"last_sync", &qdrant.DatetimeRange{
 								Lt: nowTS,

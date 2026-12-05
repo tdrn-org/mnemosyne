@@ -20,9 +20,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/tdrn-org/mnemosyne/internal/domain"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const knowledgeCollection string = "knowledge"
@@ -109,6 +111,33 @@ func (s *Store) SearchChunks(ctx context.Context, store *string, limit *uint64, 
 		chunks = append(chunks, *chunk)
 	}
 	return chunks, nil
+}
+
+func (s *Store) DeleteExpiredChunks(ctx context.Context, store string, now time.Time) error {
+	collectionName := s.collectionName(knowledgeCollection)
+	s.logger.Info("deleting expired chunks...", slog.String("collection", collectionName))
+	nowTS := timestamppb.New(now)
+	_, err := s.client.Delete(ctx, &qdrant.DeletePoints{
+		CollectionName: collectionName,
+		Points: &qdrant.PointsSelector{
+			PointsSelectorOneOf: &qdrant.PointsSelector_Filter{
+				Filter: &qdrant.Filter{
+					Must: []*qdrant.Condition{
+						qdrant.NewMatchKeyword("store", store),
+						qdrant.NewDatetimeRange(
+							"last_sync", &qdrant.DatetimeRange{
+								Lt: nowTS,
+							},
+						),
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to delete expired chunks (cause: %w)", err)
+	}
+	return nil
 }
 
 func (s *Store) CountChunks(ctx context.Context, store *string) (uint64, error) {
