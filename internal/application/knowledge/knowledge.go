@@ -78,7 +78,7 @@ func NewKnowledge(ctx context.Context, cfg *config.KnowledgeConfig, vectorDB *ve
 	for _, markdownSource := range cfg.MarkdownSources {
 		markdownSyncs = append(markdownSyncs, markdownSync{
 			Cfg:      &markdownSource,
-			Parser:   markdown.NewParser(markdownSource.Store, tokenizer),
+			Parser:   markdown.NewParser(markdown.Nature(markdownSource.Nature), tokenizer),
 			vectorDB: vectorDB,
 			embedder: embedder,
 			logger:   logger.With(slog.String("source", fmt.Sprintf("markdown[%s]:%s", markdownSource.Nature, markdownSource.Path))),
@@ -98,7 +98,7 @@ func NewKnowledge(ctx context.Context, cfg *config.KnowledgeConfig, vectorDB *ve
 func (k *Knowledge) ListStores(_ context.Context) ([]string, error) {
 	storeMap := make(map[string]string)
 	for _, markdownSync := range k.markdownSyncs {
-		store := markdownSync.Parser.Store()
+		store := markdownSync.Cfg.Store
 		storeMap[store] = store
 	}
 	stores := slices.Collect(maps.Keys(storeMap))
@@ -138,7 +138,7 @@ func (k *Knowledge) observeSearch(store *string, chunks []domain.Chunk) {
 
 func (k *Knowledge) ReadDocument(ctx context.Context, store, path string, limit *int) (string, error) {
 	for _, markdownSync := range k.markdownSyncs {
-		if markdownSync.Parser.Store() == store {
+		if markdownSync.Cfg.Store == store {
 			source, err := markdownSync.FindDocument(ctx, path)
 			if err != nil {
 				return "", err
@@ -275,7 +275,7 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 	// only then is the set of chunks this file produces actually known, and only then
 	// can anything that is still stored for this path but no longer produced by the
 	// parser be discarded. A cheap early return would freeze such leftovers forever.
-	chunks, err := s.Parser.Parse(now, relPath, source, s.resolveTokenLimit())
+	chunks, err := s.Parser.Parse(now, relPath, s.Cfg.Store, source, s.resolveTokenLimit())
 	if err != nil {
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
 		return err

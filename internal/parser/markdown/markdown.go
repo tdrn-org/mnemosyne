@@ -31,30 +31,35 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
+type Nature string
+
+const (
+	NatureGeneric      Nature = "generic"
+	NatureObsidian     Nature = "obsidian"
+	NatureSilverBullet Nature = "silverbullet"
+)
+
 type Parser struct {
 	md        goldmark.Markdown
-	store     string
+	nature    Nature
 	tokenizer Tokenizer
 }
 
-func NewParser(store string, tokenizer Tokenizer) *Parser {
+func NewParser(nature Nature, tokenizer Tokenizer) *Parser {
 	p := &Parser{
 		md:        goldmark.New(),
-		store:     store,
+		nature:    nature,
 		tokenizer: tokenizer,
 	}
 	return p
 }
 
-func (p *Parser) Store() string {
-	return p.store
-}
-
-func (p *Parser) Parse(now time.Time, path string, source []byte, tokenLimit int) ([]domain.Chunk, error) {
+func (p *Parser) Parse(now time.Time, store, path string, source []byte, tokenLimit int) ([]domain.Chunk, error) {
 	decoder := &chunkDecoder{
 		now:           now,
 		parser:        p,
 		parserContext: parser.NewContext(),
+		store:         store,
 		path:          path,
 		source:        source,
 	}
@@ -67,6 +72,7 @@ type chunkDecoder struct {
 	now            time.Time
 	parser         *Parser
 	parserContext  parser.Context
+	store          string
 	path           string
 	source         []byte
 	rootSection    *decodedSection
@@ -88,7 +94,6 @@ type decodedBlock struct {
 
 func (d *chunkDecoder) Chunk(tokenLimit int) []domain.Chunk {
 	aggregator := &chunkAggregator{
-		now:         d.now,
 		decoder:     d,
 		tokenLimit:  tokenLimit,
 		chunks:      make([]domain.Chunk, 0),
@@ -205,7 +210,6 @@ func (s *decodedSection) computeTokenCount() int {
 }
 
 type chunkAggregator struct {
-	now        time.Time
 	decoder    *chunkDecoder
 	tokenLimit int
 	chunks     []domain.Chunk
@@ -242,11 +246,11 @@ func (a *chunkAggregator) addSectionFull(section *decodedSection) {
 	chunkHash := crypto.HashString(content)
 	a.chunks = append(a.chunks, domain.Chunk{
 		ID:            id,
-		Store:         a.decoder.parser.store,
+		Store:         a.decoder.store,
 		Path:          a.decoder.path,
 		ChunkIndex:    int64(len(a.chunks)),
 		ChunkHash:     chunkHash,
-		LastSync:      domain.Timestamp(a.now),
+		LastSync:      domain.Timestamp(a.decoder.now),
 		DocumentTitle: section.Title,
 		HeadingPath:   section.HeadingPath,
 		Tags:          make([]string, 0),
@@ -290,11 +294,11 @@ func (a *chunkAggregator) addSectionShallow(section *decodedSection) {
 	chunkHash := crypto.HashString(content)
 	a.chunks = append(a.chunks, domain.Chunk{
 		ID:            id,
-		Store:         a.decoder.parser.store,
+		Store:         a.decoder.store,
 		Path:          a.decoder.path,
 		ChunkIndex:    int64(len(a.chunks)),
 		ChunkHash:     chunkHash,
-		LastSync:      domain.Timestamp(a.now),
+		LastSync:      domain.Timestamp(a.decoder.now),
 		DocumentTitle: section.Title,
 		HeadingPath:   section.HeadingPath,
 		Tags:          make([]string, 0),

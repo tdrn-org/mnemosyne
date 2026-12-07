@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tdrn-org/mnemosyne/config"
 	"github.com/tdrn-org/mnemosyne/internal/application/knowledge"
+	"github.com/tdrn-org/mnemosyne/internal/parser/markdown"
 	"github.com/tdrn-org/mnemosyne/internal/provider"
 	"github.com/tdrn-org/mnemosyne/internal/tokenizer"
 	"github.com/tdrn-org/mnemosyne/internal/vectordb"
@@ -38,7 +39,7 @@ func TestKnowledgeSync(t *testing.T) {
 				PathFilter: config.PathFilter{
 					Path: "testdata/",
 				},
-				Nature:   config.MarkdownNatureObsidian,
+				Nature:   config.MarkdownNature(markdown.NatureObsidian),
 				Schedule: "0 * * * *",
 			},
 		},

@@ -30,10 +30,10 @@ const genericMDFile string = "testdata/generic.md"
 
 func TestParser(t *testing.T) {
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
-	parser := markdown.NewParser(t.Name(), tokenizer)
+	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
 	source, err := os.ReadFile(genericMDFile)
 	require.NoError(t, err)
-	chunks, err := parser.Parse(time.Now(), genericMDFile, source, 10)
+	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, source, 10)
 	require.NoError(t, err)
 	// A token limit of 10 splits the document at every heading: the root section
 	// plus each heading section that carries text of its own. Sections holding
@@ -50,10 +50,10 @@ func TestParserChunksBySection(t *testing.T) {
 	// silently truncated the embedded text at the embedder's context limit and
 	// made the whole document compete as a single vector.
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
-	parser := markdown.NewParser(t.Name(), tokenizer)
+	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
 	source, err := os.ReadFile(genericMDFile)
 	require.NoError(t, err)
-	chunks, err := parser.Parse(time.Now(), genericMDFile, source, 512)
+	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, source, 512)
 	require.NoError(t, err)
 	require.Greater(t, len(chunks), 1)
 	for _, chunk := range chunks {
@@ -68,7 +68,7 @@ func TestParserChunksBySection(t *testing.T) {
 // intermediate section, and the store then silently kept only one of the two chunks.
 func TestParserChunkIDsAreUnique(t *testing.T) {
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
-	parser := markdown.NewParser(t.Name(), tokenizer)
+	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
 	source := []byte(`Einleitung ohne Überschrift.
 
 # Kapitel
@@ -87,7 +87,7 @@ Erster Abschnitt.
 
 Zweiter Abschnitt.
 `)
-	chunks, err := parser.Parse(time.Now(), "doc.md", source, 5)
+	chunks, err := parser.Parse(time.Now(), t.Name(), "doc.md", source, 5)
 	require.NoError(t, err)
 	require.Greater(t, len(chunks), 3)
 	ids := make(map[string]struct{}, len(chunks))

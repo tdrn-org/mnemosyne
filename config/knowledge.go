@@ -19,19 +19,14 @@ package config
 import (
 	"github.com/tdrn-org/go-config-toml"
 	"github.com/tdrn-org/go-jobticker"
+	"github.com/tdrn-org/mnemosyne/internal/parser/markdown"
 )
 
 type KnowledgeConfig struct {
 	MarkdownSources []MarkdownSourceConfig `toml:"markdown"`
 }
 
-type MarkdownNature string
-
-const (
-	MarkdownNatureGeneric      MarkdownNature = "generic"
-	MarkdownNatureObsidian     MarkdownNature = "obsidian"
-	MarkdownNatureSilverBullet MarkdownNature = "silverbullet"
-)
+type MarkdownNature markdown.Nature
 
 type MarkdownSourceConfig struct {
 	Store string `toml:"store"`
@@ -43,15 +38,15 @@ type MarkdownSourceConfig struct {
 }
 
 var markdownNatureMarshalMap map[MarkdownNature]string = map[MarkdownNature]string{
-	MarkdownNatureGeneric:      string(MarkdownNatureGeneric),
-	MarkdownNatureObsidian:     string(MarkdownNatureObsidian),
-	MarkdownNatureSilverBullet: string(MarkdownNatureSilverBullet),
+	MarkdownNature(markdown.NatureGeneric):      string(markdown.NatureGeneric),
+	MarkdownNature(markdown.NatureObsidian):     string(markdown.NatureObsidian),
+	MarkdownNature(markdown.NatureSilverBullet): string(markdown.NatureSilverBullet),
 }
 
 var markdownNatureUnmarshalMap map[string]MarkdownNature = map[string]MarkdownNature{
-	string(MarkdownNatureGeneric):      MarkdownNatureGeneric,
-	string(MarkdownNatureObsidian):     MarkdownNatureObsidian,
-	string(MarkdownNatureSilverBullet): MarkdownNatureSilverBullet,
+	string(markdown.NatureGeneric):      MarkdownNature(markdown.NatureGeneric),
+	string(markdown.NatureObsidian):     MarkdownNature(markdown.NatureObsidian),
+	string(markdown.NatureSilverBullet): MarkdownNature(markdown.NatureSilverBullet),
 }
 
 func (n MarkdownNature) MarshalText() ([]byte, error) {
