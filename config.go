@@ -25,7 +25,14 @@ import (
 	"github.com/tdrn-org/go-httpserver/certificate"
 	"github.com/tdrn-org/go-log"
 	"github.com/tdrn-org/mnemosyne/config"
+	"github.com/tdrn-org/mnemosyne/internal/parser/markdown"
 )
+
+func resolveDefaults(cfg *config.Config) {
+	for _, markdownSource := range cfg.Knowledge.MarkdownSources {
+		markdownSource.Exclude = append(markdownSource.Exclude, markdown.Nature(markdownSource.Nature).DefaultExcludes()...)
+	}
+}
 
 func applyLoggingConfig(cfg *config.LoggingConfig) {
 	logConfig := &log.Config{

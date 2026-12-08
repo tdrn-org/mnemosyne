@@ -17,7 +17,7 @@
 package markdown_test
 
 import (
-	"os"
+	_ "embed"
 	"testing"
 	"time"
 
@@ -28,17 +28,50 @@ import (
 
 const genericMDFile string = "testdata/generic.md"
 
-func TestParser(t *testing.T) {
+//go:embed testdata/generic.md
+var genericMDSource []byte
+
+func TestParserGeneric(t *testing.T) {
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
 	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
-	source, err := os.ReadFile(genericMDFile)
-	require.NoError(t, err)
-	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, source, 10)
+	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, genericMDSource, 10)
 	require.NoError(t, err)
 	// A token limit of 10 splits the document at every heading: the root section
 	// plus each heading section that carries text of its own. Sections holding
 	// only child sections produce no chunk.
 	require.Len(t, chunks, 10)
+	for _, chunk := range chunks {
+		require.NotEmpty(t, chunk.Content)
+	}
+}
+
+const obsidianMDFile string = "testdata/obsidian.md"
+
+//go:embed testdata/obsidian.md
+var obsidianMDSource []byte
+
+func TestParserObsidian(t *testing.T) {
+	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
+	parser := markdown.NewParser(markdown.NatureObsidian, tokenizer)
+	chunks, err := parser.Parse(time.Now(), t.Name(), obsidianMDFile, obsidianMDSource, 10)
+	require.NoError(t, err)
+	require.Len(t, chunks, 5)
+	for _, chunk := range chunks {
+		require.NotEmpty(t, chunk.Content)
+	}
+}
+
+const silverbulletMDFile string = "testdata/silverbullet.md"
+
+//go:embed testdata/silverbullet.md
+var silverbulletMDSource []byte
+
+func TestParserSilverBullet(t *testing.T) {
+	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
+	parser := markdown.NewParser(markdown.NatureSilverBullet, tokenizer)
+	chunks, err := parser.Parse(time.Now(), t.Name(), silverbulletMDFile, silverbulletMDSource, 10)
+	require.NoError(t, err)
+	require.Len(t, chunks, 5)
 	for _, chunk := range chunks {
 		require.NotEmpty(t, chunk.Content)
 	}
@@ -51,15 +84,18 @@ func TestParserChunksBySection(t *testing.T) {
 	// made the whole document compete as a single vector.
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
 	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
-	source, err := os.ReadFile(genericMDFile)
-	require.NoError(t, err)
-	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, source, 512)
+	chunks, err := parser.Parse(time.Now(), t.Name(), genericMDFile, genericMDSource, 512)
 	require.NoError(t, err)
 	require.Greater(t, len(chunks), 1)
 	for _, chunk := range chunks {
 		require.NotEmpty(t, chunk.Content)
 	}
 }
+
+const uniqueChunkIDsMDFile string = "testdata/uniqueChunkIDs.md"
+
+//go:embed testdata/uniqueChunkIDs.md
+var uniqueChunkIDsMDSource []byte
 
 // TestParserChunkIDsAreUnique pins down that a document never yields two chunks with
 // the same id. The id path used to be concatenated without a separator, so a section
@@ -69,25 +105,7 @@ func TestParserChunksBySection(t *testing.T) {
 func TestParserChunkIDsAreUnique(t *testing.T) {
 	tokenizer := &tokenizer.EstimateTokenizer{RunesPerToken: 4}
 	parser := markdown.NewParser(markdown.NatureGeneric, tokenizer)
-	source := []byte(`Einleitung ohne Überschrift.
-
-# Kapitel
-
-Text im Kapitel.
-
-### Unterabschnitt nach einem Ebenensprung
-
-Text im Unterabschnitt.
-
-# Wiederholte Überschrift
-
-Erster Abschnitt.
-
-# Wiederholte Überschrift
-
-Zweiter Abschnitt.
-`)
-	chunks, err := parser.Parse(time.Now(), t.Name(), "doc.md", source, 5)
+	chunks, err := parser.Parse(time.Now(), t.Name(), uniqueChunkIDsMDFile, uniqueChunkIDsMDSource, 5)
 	require.NoError(t, err)
 	require.Greater(t, len(chunks), 3)
 	ids := make(map[string]struct{}, len(chunks))

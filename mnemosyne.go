@@ -77,16 +77,17 @@ func (cmd *runCmd) Run(ctx context.Context, args *cmdLine) error {
 	if path == "" {
 		path = config.DefaultPath()
 	}
-	config, err := config.Load(path, false)
+	cfg, err := config.Load(path, false)
 	if err != nil {
 		return err
 	}
-	cmd.applyGlobalArgs(config, args)
-	applyLoggingConfig(&config.Logging)
+	resolveDefaults(cfg)
+	cmd.applyGlobalArgs(cfg, args)
+	applyLoggingConfig(&cfg.Logging)
 	if cmd.Reset {
-		config.VectorDB.Reset = true
+		cfg.VectorDB.Reset = true
 	}
-	server, err := StartServer(ctx, config)
+	server, err := StartServer(ctx, cfg)
 	if err != nil {
 		return err
 	}

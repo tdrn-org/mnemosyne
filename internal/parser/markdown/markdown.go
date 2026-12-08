@@ -18,6 +18,7 @@ package markdown
 
 import (
 	"bytes"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -29,14 +30,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
-)
-
-type Nature string
-
-const (
-	NatureGeneric      Nature = "generic"
-	NatureObsidian     Nature = "obsidian"
-	NatureSilverBullet Nature = "silverbullet"
 )
 
 type Parser struct {
@@ -128,6 +121,17 @@ func (d *chunkDecoder) walk(node ast.Node, entering bool) (ast.WalkStatus, error
 		return d.walkTextBlock(node)
 	case *ast.List:
 		return d.walkList(node)
+	case *ast.FencedCodeBlock:
+		return d.walkFCB(node)
+	default:
+		return d.walkDefault(node)
+	}
+}
+
+func (d *chunkDecoder) walkDefault(node ast.Node) (ast.WalkStatus, error) {
+	content := strings.TrimSpace(string(node.Lines().Value(d.source)))
+	if content != "" {
+		slog.Warn("ignoring non-empty node", slog.Any("kind", node.Kind()))
 	}
 	return ast.WalkContinue, nil
 }
@@ -158,6 +162,13 @@ func (d *chunkDecoder) walkTextBlock(textBlock *ast.TextBlock) (ast.WalkStatus, 
 
 func (d *chunkDecoder) walkList(list *ast.List) (ast.WalkStatus, error) {
 	return d.walkBaseBlock(&list.BaseBlock)
+}
+
+func (d *chunkDecoder) walkFCB(fcb *ast.FencedCodeBlock) (ast.WalkStatus, error) {
+	if d.parser.nature.IsMetaFCB(fcb, d.source) {
+		return ast.WalkSkipChildren, nil
+	}
+	return d.walkBaseBlock(&fcb.BaseBlock)
 }
 
 func (d *chunkDecoder) newSection(heading *ast.Heading) {
