@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/ollama/ollama v0.40.19
+	github.com/ollama/ollama v0.40.21
 	github.com/prometheus/client_golang v1.25.0
 	github.com/qdrant/go-client v1.20.3
 	github.com/rs/cors v1.11.1
