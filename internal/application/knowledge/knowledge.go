@@ -275,7 +275,7 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 	// only then is the set of chunks this file produces actually known, and only then
 	// can anything that is still stored for this path but no longer produced by the
 	// parser be discarded. A cheap early return would freeze such leftovers forever.
-	chunks, err := s.Parser.Parse(now, relPath, s.Cfg.Store, source, s.resolveTokenLimit())
+	chunks, err := s.parseSource(now, relPath, source)
 	if err != nil {
 		pathLogger.Error("failed to parse Markdown file", slog.Any("err", err))
 		return err
@@ -307,6 +307,14 @@ func (s *markdownSync) syncSource(ctx context.Context, now time.Time, path, relP
 		return err
 	}
 	return nil
+}
+
+// parseSource parses one source file into chunks. The arguments to the parser are
+// named store and path in that order; both are strings, so a swap compiles silently
+// and the chunks would carry the file path as store and the store name as path.
+// This helper is the single call site, and parse_source_test.go pins the result.
+func (s *markdownSync) parseSource(now time.Time, relPath string, source []byte) ([]domain.Chunk, error) {
+	return s.Parser.Parse(now, s.Cfg.Store, relPath, source, s.resolveTokenLimit())
 }
 
 func (s *markdownSync) considerPath(path string, d fs.DirEntry, err0 error) (bool, error) {
