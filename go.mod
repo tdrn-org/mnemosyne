@@ -8,7 +8,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/ollama/ollama v0.40.26
 	github.com/prometheus/client_golang v1.25.0
-	github.com/qdrant/go-client v1.20.5
+	github.com/qdrant/go-client v1.21.0
 	github.com/rs/cors v1.11.1
 	github.com/stretchr/testify v1.12.1
 	github.com/tdrn-org/go-conf v0.0.11
