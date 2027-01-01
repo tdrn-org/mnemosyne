@@ -61,8 +61,8 @@ github.com/prometheus/common v0.74.0 h1:6iYW8MsYvmEnXFD9zLGgF0qmReaRhs3OMONu1c/n
 github.com/prometheus/common v0.74.0/go.mod h1:i/02C+FCst5B1etKgWesNrD49n+onplJCqUCtUKkOeA=
 github.com/prometheus/procfs v0.23.0 h1:ad+S6FTkzwaMgacKLM5h6bNKExS+DMH0YiUwXItH/o4=
 github.com/prometheus/procfs v0.23.0/go.mod h1:3AVXO0FqLafyYFU/V/IQRZlC8Rgqz8Dm/x6pKLK+RIk=
-github.com/qdrant/go-client v1.20.5 h1:uxv2jEXusarcQfU4CIyavl2V1eXDZJ8sunIwvGZRz/s=
-github.com/qdrant/go-client v1.20.5/go.mod h1:OMgY1aaW4lTCas2wOKcDBMoo5dMhHCg+k2ec47slatM=
+github.com/qdrant/go-client v1.21.0 h1:NtidBwqNyuE6tOTYitGupY21zW0al7pllTTxz0+h+XQ=
+github.com/qdrant/go-client v1.21.0/go.mod h1:qRpu6aFSyp6k0xmQ0oDo6bkBPr/N3DYd7EyAmbN2cQo=
 github.com/rs/cors v1.11.1 h1:eU3gRzXLRK57F5rKMGMZURNdIG4EoAmX8k94r9wXWHA=
 github.com/rs/cors v1.11.1/go.mod h1:XyqrcTp5zjWr1wsJ8PIRZssZ8b/WMcMf71DJnit4EMU=
 github.com/segmentio/asm v1.2.1 h1:DTNbBqs57ioxAD4PrArqftgypG4/qNpXoJx8TVXxPR0=
